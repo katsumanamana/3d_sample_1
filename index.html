@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Head-Tracked Off-Axis Window</title>
+  <title>3D Portal Window — Head-Tracked Illusion</title>
   <style>
     * {
       box-sizing: border-box;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
     html, body {
       margin: 0;
@@ -16,310 +17,1105 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: #0b0d12;
+      background-color: #05070b;
       color: #e5e9f0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       touch-action: none;
     }
-    #hud {
+    /* HUD全体 */
+    #uiLayer {
       position: fixed;
-      top: 14px;
-      left: 14px;
-      right: 14px;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      transition: opacity 0.25s ease;
+    }
+    #uiLayer.hidden {
+      opacity: 0;
+    }
+    #uiLayer.hidden * {
+      pointer-events: none !important;
+    }
+    #topBar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      pointer-events: none;
-      z-index: 10;
+      gap: 8px;
     }
-    .panel {
-      background: rgba(20, 24, 34, 0.72);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(136, 192, 208, 0.22);
-      border-radius: 10px;
-      padding: 10px 14px;
-      font-size: 12px;
-      line-height: 1.5;
+    .glass {
+      background: rgba(14, 18, 28, 0.68);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 200, 224, 0.22);
+      border-radius: 12px;
       pointer-events: auto;
     }
-    .title {
-      font-weight: 600;
+    #infoBox {
+      padding: 8px 12px;
+      font-size: 11px;
+      line-height: 1.45;
+    }
+    .app-title {
+      font-weight: 700;
+      font-size: 12px;
       color: #88c0d0;
-      margin-bottom: 2px;
-      font-size: 13px;
+      letter-spacing: 0.04em;
     }
     .coord {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       color: #a3be8c;
-      font-size: 11px;
+      font-size: 10.5px;
     }
-    .controls {
+    .btn-col {
       display: flex;
       flex-direction: column;
-      gap: 6px;
       align-items: flex-end;
+      gap: 6px;
       pointer-events: auto;
     }
     .btn-row {
       display: flex;
       gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
     button {
-      background: rgba(46, 52, 64, 0.85);
-      color: #eceff4;
-      border: 1px solid rgba(136, 192, 208, 0.3);
-      border-radius: 8px;
-      padding: 7px 12px;
-      font-size: 12px;
+      background: rgba(24, 30, 44, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #e5e9f0;
+      border: 1px solid rgba(136, 192, 208, 0.28);
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-size: 11.5px;
+      font-weight: 500;
       cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:active {
+      transform: scale(0.96);
     }
     button.active {
       background: rgba(136, 192, 208, 0.28);
       border-color: #88c0d0;
-      color: #88c0d0;
+      color: #a8e4f5;
+      box-shadow: 0 0 12px rgba(136, 192, 208, 0.25);
     }
-    #camPreview {
-      position: fixed;
+    /* 下部シーン切替バー */
+    #bottomBar {
+      position: absolute;
       bottom: 16px;
-      right: 16px;
-      width: 96px;
-      height: 128px;
-      object-fit: cover;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      width: calc(100% - 24px);
+      max-width: 420px;
+    }
+    #sceneTabs {
+      display: flex;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 14px;
+    }
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      padding: 7px 12px;
       border-radius: 10px;
-      border: 1px solid rgba(136, 192, 208, 0.35);
-      transform: scaleX(-1); /* 鏡表示 */
-      opacity: 0.75;
-      z-index: 10;
-      display: none;
-      background: #000;
+      font-size: 12px;
+      color: #aeb8c9;
+      white-space: nowrap;
+    }
+    .tab-btn.active {
+      background: rgba(136, 192, 208, 0.24);
+      border-color: rgba(136, 192, 208, 0.55);
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(136, 192, 208, 0.22);
     }
     #status {
-      position: fixed;
-      bottom: 16px;
-      left: 16px;
-      background: rgba(20, 24, 34, 0.72);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 999px;
-      padding: 6px 14px;
       font-size: 11px;
-      color: #d8dee9;
+      color: #cbd5e1;
+      background: rgba(12, 16, 24, 0.62);
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      text-align: center;
+    }
+    /* UI復活ボタン（UI非表示時のみ表示） */
+    #showUiBtn {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 30;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 50%;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      background: rgba(20, 24, 34, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: rgba(255, 255, 255, 0.7);
+    }
+    /* カメラ要素：非表示でも動画フレーム更新を止めない設定 */
+    #camVideo {
+      position: fixed;
+      bottom: 84px;
+      right: 14px;
+      width: 1px;
+      height: 1px;
+      opacity: 0.001;
       pointer-events: none;
-      z-index: 10;
+      z-index: 15;
+      transform: scaleX(-1);
+      object-fit: cover;
+      border-radius: 10px;
+    }
+    #camVideo.visible {
+      width: 88px;
+      height: 116px;
+      opacity: 0.78;
+      border: 1px solid rgba(136, 192, 208, 0.45);
     }
   </style>
 </head>
 <body>
-  <div id="hud">
-    <div class="panel">
-      <div class="title">Head-Tracked Window</div>
-      <div>視点: <span id="headPos" class="coord">X:0.00 Y:0.00 Z:2.50</span></div>
-    </div>
-    <div class="controls">
-      <div class="btn-row">
-        <button id="camBtn">カメラ開始</button>
-        <button id="resetBtn">中央に戻す</button>
+  <div id="uiLayer">
+    <div id="topBar">
+      <div id="infoBox" class="glass">
+        <div class="app-title">3D PORTAL WINDOW</div>
+        <div id="headPos" class="coord">X:0.00 Y:0.00 Z:2.30</div>
       </div>
-      <div class="btn-row">
-        <button id="modeBtn">手動: スライド</button>
+      <div class="btn-col">
+        <div class="btn-row">
+          <button id="camBtn">カメラ開始</button>
+          <button id="zeroBtn">正面セット</button>
+        </div>
+        <div class="btn-row">
+          <button id="boostBtn">立体感: 強</button>
+          <button id="previewBtn" style="display:none;">小窓OFF</button>
+          <button id="hideUiBtn">UI隠す</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="bottomBar">
+      <div id="status">右上の「カメラ開始」で顔に追従 ／ 指スライドでも動作</div>
+      <div id="sceneTabs" class="glass">
+        <button class="tab-btn active" data-scene="0">1. 電脳の深淵</button>
+        <button class="tab-btn" data-scene="1">2. 遺跡コア</button>
+        <button class="tab-btn" data-scene="2">3. 幻想水槽</button>
       </div>
     </div>
   </div>
 
-  <video id="camPreview" autoplay playsinline muted></video>
-  <div id="status">手動モード（右上からカメラを開始できます）</div>
+  <button id="showUiBtn" title="UIを表示">☰</button>
+  <video id="camVideo" autoplay playsinline muted></video>
 
-  <!-- Three.js (UMD) -->
+  <!-- Three.js -->
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
-  <!-- MediaPipe Tasks Vision (ES Module) -->
+  <!-- MediaPipe Tasks Vision -->
   <script type="module">
     import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 
-    // --- 1. Three.js 基本セットアップ ---
+    // =========================================================
+    // 1. レンダラー & 環境マップ（リアル反射用）
+    // =========================================================
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0d12);
-    scene.fog = new THREE.Fog(0x0b0d12, 3.5, 13);
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 100);
 
-    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
     document.body.appendChild(renderer.domElement);
 
+    // 簡易プロシージャル環境マップで金属・ガラスにリアルな映り込みを付与
+    function createEnvMap() {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x090d16);
+      const addPanel = (color, pos, scale) => {
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(1, 1, 1),
+          new THREE.MeshBasicMaterial({ color })
+        );
+        m.position.set(...pos);
+        m.scale.set(...scale);
+        envScene.add(m);
+      };
+      addPanel(0x88e8ff, [0, 6, 2], [8, 0.2, 8]);
+      addPanel(0xffc978, [6, 1, -2], [0.2, 6, 6]);
+      addPanel(0xff4da6, [-6, -1, -2], [0.2, 6, 6]);
+      addPanel(0x2244aa, [0, -6, 0], [8, 0.2, 8]);
+      const tex = pmrem.fromScene(envScene, 0.04).texture;
+      pmrem.dispose();
+      return tex;
+    }
+    scene.environment = createEnvMap();
+
+    // 仮想ウィンドウの基本寸法（高さ = 2.0 基準）
     const screenHeight = 2.0;
     let screenWidth = screenHeight * (window.innerWidth / window.innerHeight);
-    const roomDepth = 5.0;
+    let minDim = Math.min(screenWidth, screenHeight);
 
-    function createRoomGrids(w, h, d) {
+    // =========================================================
+    // 2. プロシージャルテクスチャ生成ユーティリティ
+    // =========================================================
+    function makeCyberWallTexture() {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#080b14";
+      ctx.fillRect(0, 0, 512, 512);
+
+      // パネル継ぎ目
+      ctx.strokeStyle = "#182238";
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 512; i += 64) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+      }
+      // 高層ビルの窓群
+      for (let gx = 0; gx < 16; gx++) {
+        for (let gy = 0; gy < 32; gy++) {
+          const r = Math.random();
+          if (r > 0.72) {
+            ctx.fillStyle = r > 0.92 ? "#ff2a85" : (r > 0.82 ? "#00f0ff" : "#ffd166");
+            ctx.fillRect(gx * 32 + 6, gy * 16 + 4, 20, 7);
+          } else if (r > 0.52) {
+            ctx.fillStyle = "#16243d";
+            ctx.fillRect(gx * 32 + 6, gy * 16 + 4, 20, 7);
+          }
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeHoloSignTexture(text, subtext, colorHex) {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, 512, 256);
+
+      ctx.strokeStyle = colorHex;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(12, 12, 488, 232);
+      ctx.fillStyle = colorHex + "24";
+      ctx.fillRect(12, 12, 488, 232);
+
+      // スキャンライン
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      for (let y = 16; y < 240; y += 8) ctx.fillRect(16, y, 480, 3);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = colorHex;
+      ctx.shadowBlur = 18;
+      ctx.font = "bold 74px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 256, 108);
+
+      ctx.font = "600 32px monospace";
+      ctx.fillStyle = colorHex;
+      ctx.fillText(subtext, 256, 184);
+
+      const tex = new THREE.CanvasTexture(c);
+      return tex;
+    }
+
+    function makeStoneTileTexture() {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#161922";
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 細かな石目ノイズ
+      for (let i = 0; i < 4000; i++) {
+        const v = 18 + Math.floor(Math.random() * 24);
+        ctx.fillStyle = `rgb(${v},${v + 2},${v + 8})`;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+      }
+      // レリーフ枠
+      ctx.strokeStyle = "#2b3242";
+      ctx.lineWidth = 6;
+      for (let x = 0; x < 512; x += 128) {
+        for (let y = 0; y < 512; y += 128) {
+          ctx.strokeRect(x + 4, y + 4, 120, 120);
+          ctx.strokeStyle = "rgba(212, 175, 55, 0.28)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + 14, y + 14, 100, 100);
+          ctx.strokeStyle = "#2b3242";
+          ctx.lineWidth = 6;
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeCausticsTexture() {
+      const c = document.createElement("canvas");
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#062134";
+      ctx.fillRect(0, 0, 512, 512);
+
+      // 水面の光のゆらぎ模様
+      for (let i = 0; i < 55; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const r = 30 + Math.random() * 75;
+        const g = ctx.createRadialGradient(x, y, r * 0.65, x, y, r);
+        g.addColorStop(0, "rgba(0, 220, 255, 0)");
+        g.addColorStop(0.75, "rgba(90, 240, 255, 0.26)");
+        g.addColorStop(1, "rgba(0, 220, 255, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeGlowSpriteTexture(innerColor, outerColor) {
+      const c = document.createElement("canvas");
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext("2d");
+      const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+      g.addColorStop(0, innerColor);
+      g.addColorStop(0.35, outerColor);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const cyberWallTex = makeCyberWallTexture();
+    const stoneTileTex = makeStoneTileTexture();
+    const causticsTex = makeCausticsTexture();
+    const cyanGlowTex = makeGlowSpriteTexture("rgba(255,255,255,1)", "rgba(0,240,255,0.45)");
+    const pinkGlowTex = makeGlowSpriteTexture("rgba(255,255,255,1)", "rgba(255,50,150,0.45)");
+    const goldGlowTex = makeGlowSpriteTexture("rgba(255,255,230,1)", "rgba(255,190,70,0.45)");
+
+    // 共通：画面の縁ぴったりに配置する「奥へ続く箱（部屋／縦穴）」を生成
+    function createChamberBox(w, h, depth, wallMat, backMat, rimColor) {
       const group = new THREE.Group();
-      const lineMat = new THREE.LineBasicMaterial({ color: 0x3b4252 });
-      const borderMat = new THREE.LineBasicMaterial({ color: 0x88c0d0 });
-      const addLine = (p1, p2, mat = lineMat) => {
-        const geo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
-        group.add(new THREE.Line(geo, mat));
-      };
       const hw = w / 2, hh = h / 2;
-      const stepsX = Math.max(4, Math.round(w * 2.5));
-      const stepsY = 6, stepsZ = 10;
 
-      for (let i = 0; i <= stepsX; i++) {
-        const x = -hw + (w * i / stepsX);
-        addLine(new THREE.Vector3(x, -hh, 0), new THREE.Vector3(x, -hh, -d));
-        addLine(new THREE.Vector3(x,  hh, 0), new THREE.Vector3(x,  hh, -d));
-        addLine(new THREE.Vector3(x, -hh, -d), new THREE.Vector3(x, hh, -d));
-      }
-      for (let i = 0; i <= stepsY; i++) {
-        const y = -hh + (h * i / stepsY);
-        addLine(new THREE.Vector3(-hw, y, 0), new THREE.Vector3(-hw, y, -d));
-        addLine(new THREE.Vector3( hw, y, 0), new THREE.Vector3( hw, y, -d));
-        addLine(new THREE.Vector3(-hw, y, -d), new THREE.Vector3(hw, y, -d));
-      }
-      for (let k = 0; k <= stepsZ; k++) {
-        const z = -(d * k / stepsZ);
-        const mat = (k === 0) ? borderMat : lineMat;
-        addLine(new THREE.Vector3(-hw, -hh, z), new THREE.Vector3( hw, -hh, z), mat);
-        addLine(new THREE.Vector3( hw, -hh, z), new THREE.Vector3( hw,  hh, z), mat);
-        addLine(new THREE.Vector3( hw,  hh, z), new THREE.Vector3(-hw,  hh, z), mat);
-        addLine(new THREE.Vector3(-hw,  hh, z), new THREE.Vector3(-hw, -hh, z), mat);
-      }
+      const makeWall = (gw, gh, px, py, pz, rx, ry, mat) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), mat);
+        m.position.set(px, py, pz);
+        m.rotation.set(rx, ry, 0);
+        m.receiveShadow = true;
+        group.add(m);
+        return m;
+      };
+
+      // 床・天井・左壁・右壁・奥壁
+      makeWall(w, depth, 0, -hh, -depth / 2, -Math.PI / 2, 0, wallMat);
+      makeWall(w, depth, 0,  hh, -depth / 2,  Math.PI / 2, 0, wallMat);
+      makeWall(depth, h, -hw, 0, -depth / 2, 0,  Math.PI / 2, wallMat);
+      makeWall(depth, h,  hw, 0, -depth / 2, 0, -Math.PI / 2, wallMat);
+      makeWall(w, h, 0, 0, -depth, 0, 0, backMat || wallMat);
+
+      // z = 0 に物理的な窓枠（リムライト）を配置して境界を強調
+      const rimMat = new THREE.MeshBasicMaterial({ color: rimColor });
+      const t = 0.014;
+      const bars = [
+        [w, t, t, 0,  hh - t / 2, 0],
+        [w, t, t, 0, -hh + t / 2, 0],
+        [t, h, t, -hw + t / 2, 0, 0],
+        [t, h, t,  hw - t / 2, 0, 0],
+      ];
+      bars.forEach(([bw, bh, bd, x, y, z]) => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), rimMat);
+        bar.position.set(x, y, z);
+        group.add(bar);
+      });
+
       return group;
     }
 
-    let roomGroup = createRoomGrids(screenWidth, screenHeight, roomDepth);
-    scene.add(roomGroup);
+    // =========================================================
+    // 3. シーン構築（3つの度肝を抜く空間）
+    // =========================================================
+    let sceneGroups = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
+    sceneGroups.forEach(g => scene.add(g));
 
-    // ライティング
-    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.3);
-    dirLight.position.set(2, 4, 3);
-    scene.add(dirLight);
-    const backLight = new THREE.PointLight(0x88c0d0, 1.5, 10);
-    backLight.position.set(0, 0.5, -2.5);
-    scene.add(backLight);
+    // アニメーション参照用オブジェクト
+    const animRefs = {
+      // Scene 0: Cyber Abyss
+      drone: null,
+      droneRing1: null,
+      droneRing2: null,
+      traffic: [],
+      cyberSigns: [],
+      cyberSparks: null,
+      // Scene 1: Relic Vault
+      relicCore: null,
+      relicRings: [],
+      popCrystals: [],
+      relicDust: null,
+      relicLight: null,
+      // Scene 2: Abyss Aquarium
+      jellies: [],
+      bubbles: null,
+      aquaWallMat: null,
+      godRays: []
+    };
 
-    // 3層構造のオブジェクト
-    const centerCube = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.62, 0.62),
-      new THREE.MeshStandardMaterial({ color: 0x81a1c1, roughness: 0.25, metalness: 0.3 })
-    );
-    centerCube.position.set(0, 0, -1.5);
-    scene.add(centerCube);
-
-    const backSphere = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 32, 32),
-      new THREE.MeshStandardMaterial({ color: 0xbf616a, roughness: 0.4, metalness: 0.1 })
-    );
-    backSphere.position.set(-Math.min(0.8, screenWidth * 0.28), 0.28, -3.2);
-    scene.add(backSphere);
-
-    const frontTorus = new THREE.Mesh(
-      new THREE.TorusGeometry(0.22, 0.045, 16, 48),
-      new THREE.MeshStandardMaterial({ color: 0xa3be8c, emissive: 0x26331e, roughness: 0.3 })
-    );
-    frontTorus.position.set(Math.min(0.55, screenWidth * 0.22), -0.22, 0.38);
-    scene.add(frontTorus);
-
-    // パーティクル
-    const pCount = 80;
-    const pPos = new Float32Array(pCount * 3);
-    for (let i = 0; i < pCount; i++) {
-      pPos[i * 3]     = (Math.random() - 0.5) * screenWidth * 1.4;
-      pPos[i * 3 + 1] = (Math.random() - 0.5) * screenHeight * 1.2;
-      pPos[i * 3 + 2] = -Math.random() * roomDepth + 0.3;
+    function clearGroup(g) {
+      while (g.children.length > 0) g.remove(g.children[0]);
     }
-    const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-    const particles = new THREE.Points(
-      pGeo,
-      new THREE.PointsMaterial({ color: 0xd8dee9, size: 0.03, transparent: true, opacity: 0.65 })
-    );
-    scene.add(particles);
 
-    // --- 2. 視点管理 & UI ---
-    const head = { x: 0, y: 0, z: 2.5 };
-    const targetHead = { x: 0, y: 0, z: 2.5 };
-    const headPosText = document.getElementById('headPos');
-    const camBtn = document.getElementById('camBtn');
-    const modeBtn = document.getElementById('modeBtn');
-    const resetBtn = document.getElementById('resetBtn');
-    const videoEl = document.getElementById('camPreview');
-    const statusEl = document.getElementById('status');
+    // ---------- SCENE 0: 電脳の深淵 (Cyber Abyss + 目が追う飛び出しドローン) ----------
+    function buildCyberScene() {
+      const g = sceneGroups[0];
+      clearGroup(g);
+      animRefs.traffic = [];
+      animRefs.cyberSigns = [];
+
+      const depth = 8.5;
+      const wallTex = cyberWallTex.clone();
+      wallTex.needsUpdate = true;
+      wallTex.repeat.set(2, 4);
+
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: wallTex,
+        emissiveMap: wallTex,
+        emissive: new THREE.Color(0x88ccff),
+        emissiveIntensity: 0.75,
+        roughness: 0.5,
+        metalness: 0.6
+      });
+      const backMat = new THREE.MeshBasicMaterial({ color: 0x04060d });
+      g.add(createChamberBox(screenWidth, screenHeight, depth, wallMat, backMat, 0x00f0ff));
+
+      // ライティング
+      g.add(new THREE.AmbientLight(0x283655, 0.8));
+      const p1 = new THREE.PointLight(0x00f0ff, 4.0, 9);
+      p1.position.set(0, 0.5, 0.4);
+      g.add(p1);
+      const p2 = new THREE.PointLight(0xff2a85, 5.0, 12);
+      p2.position.set(0, -0.4, -4.0);
+      g.add(p2);
+
+      // 奥へ連なるネオン構造フレーム（運動視差を強烈に強調）
+      const ringDepths = [-0.6, -1.6, -2.8, -4.2, -5.8, -7.4];
+      ringDepths.forEach((z, idx) => {
+        const color = idx % 2 === 0 ? 0x00f0ff : 0xff2a85;
+        const hw = screenWidth / 2 - 0.03;
+        const hh = screenHeight / 2 - 0.03;
+        const pts = [
+          new THREE.Vector3(-hw, -hh, z), new THREE.Vector3( hw, -hh, z),
+          new THREE.Vector3( hw,  hh, z), new THREE.Vector3(-hw,  hh, z),
+          new THREE.Vector3(-hw, -hh, z)
+        ];
+        const line = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.75 - idx * 0.09 })
+        );
+        g.add(line);
+
+        // 横断するキャットウォーク橋
+        if (idx === 1 || idx === 3) {
+          const bridge = new THREE.Mesh(
+            new THREE.BoxGeometry(screenWidth, 0.05, 0.16),
+            new THREE.MeshStandardMaterial({ color: 0x151c2c, metalness: 0.8, roughness: 0.3 })
+          );
+          bridge.position.set(0, idx === 1 ? -hh * 0.55 : hh * 0.48, z);
+          g.add(bridge);
+        }
+      });
+
+      // 浮かぶホログラム看板（複数深度に配置）
+      const signData = [
+        { txt: "電脳深淵", sub: "SECTOR 09", col: "#00f0ff", pos: [-screenWidth * 0.24,  screenHeight * 0.22, -1.3], rotY:  0.22 },
+        { txt: "立體空間", sub: "DEPTH ∞",   col: "#ff2a85", pos: [ screenWidth * 0.24, -screenHeight * 0.24, -2.5], rotY: -0.22 },
+        { txt: "NEO-TOKYO", sub: "LIVE LINK", col: "#ffd166", pos: [-screenWidth * 0.18, -screenHeight * 0.16, -4.4], rotY:  0.12 },
+      ];
+      signData.forEach((sd, i) => {
+        const w = minDim * 0.46;
+        const h = w * 0.5;
+        const mat = new THREE.MeshBasicMaterial({
+          map: makeHoloSignTexture(sd.txt, sd.sub, sd.col),
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+        mesh.position.set(...sd.pos);
+        mesh.rotation.y = sd.rotY;
+        mesh.userData = { baseY: sd.pos[1], phase: i * 2.1 };
+        g.add(mesh);
+        animRefs.cyberSigns.push(mesh);
+      });
+
+      // 深淵を飛び交う高速エアカーの光跡
+      for (let i = 0; i < 14; i++) {
+        const isCyan = i % 2 === 0;
+        const car = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.025, 0.04),
+          new THREE.MeshBasicMaterial({ color: isCyan ? 0x00f0ff : 0xff2a85 })
+        );
+        const z = -1.2 - Math.random() * 6.2;
+        const y = (Math.random() - 0.5) * screenHeight * 0.82;
+        const dir = Math.random() > 0.5 ? 1 : -1;
+        car.position.set((Math.random() - 0.5) * screenWidth, y, z);
+        car.userData = { speed: (0.015 + Math.random() * 0.025) * dir, limit: screenWidth * 0.65 };
+        g.add(car);
+        animRefs.traffic.push(car);
+      }
+
+      // ★目玉：画面の外側（z = +0.52）に浮かび、あなたの顔をじっと見つめ返すサイバードローン！
+      const drone = new THREE.Group();
+      const s = minDim * 0.24;
+
+      // ドローン本体（光沢ダークチタン）
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(s * 0.52, 32, 32),
+        new THREE.MeshStandardMaterial({ color: 0x1a202c, metalness: 0.92, roughness: 0.15 })
+      );
+      drone.add(body);
+
+      // レンズハウジング＆光るカメラアイ（+Z方向に向いている → lookAtであなたの目を追う）
+      const lensRim = new THREE.Mesh(
+        new THREE.TorusGeometry(s * 0.26, s * 0.045, 16, 32),
+        new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x00f0ff, emissiveIntensity: 1.5 })
+      );
+      lensRim.position.z = s * 0.45;
+      drone.add(lensRim);
+
+      const eyeCore = new THREE.Mesh(
+        new THREE.SphereGeometry(s * 0.18, 24, 24),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x00f0ff, emissiveIntensity: 2.4, roughness: 0.05 })
+      );
+      eyeCore.position.z = s * 0.42;
+      drone.add(eyeCore);
+
+      // ドローン周囲を回転するホログラム・ジャイロリング（画面の手前空間を貫く）
+      const ring1 = new THREE.Mesh(
+        new THREE.TorusGeometry(s * 0.88, s * 0.025, 12, 64),
+        new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.85 })
+      );
+      const ring2 = new THREE.Mesh(
+        new THREE.TorusGeometry(s * 1.12, s * 0.018, 12, 64),
+        new THREE.MeshBasicMaterial({ color: 0xff2a85, transparent: true, opacity: 0.75 })
+      );
+      drone.add(ring1);
+      drone.add(ring2);
+
+      // 光彩スプライト
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: cyanGlowTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.7
+      }));
+      halo.scale.set(s * 2.4, s * 2.4, 1);
+      halo.position.z = s * 0.48;
+      drone.add(halo);
+
+      // z = +0.50 → 完全にディスプレイの手前に飛び出す位置！
+      drone.position.set(0, 0, 0.50);
+      g.add(drone);
+
+      animRefs.drone = drone;
+      animRefs.droneRing1 = ring1;
+      animRefs.droneRing2 = ring2;
+
+      // 奥から手前へ吹き上げるネオン火花（z = +0.8 まで飛び出してくる）
+      const count = 160;
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        pos[i * 3]     = (Math.random() - 0.5) * screenWidth * 0.9;
+        pos[i * 3 + 1] = (Math.random() - 0.5) * screenHeight * 0.9;
+        pos[i * 3 + 2] = -depth + Math.random() * (depth + 0.8);
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      const sparks = new THREE.Points(pGeo, new THREE.PointsMaterial({
+        map: cyanGlowTex,
+        size: 0.065,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      }));
+      g.add(sparks);
+      animRefs.cyberSparks = sparks;
+    }
+
+    // ---------- SCENE 1: 遺跡コア (Relic Vault + リアル影＆飛び出す黄金リングと結晶) ----------
+    function buildRelicScene() {
+      const g = sceneGroups[1];
+      clearGroup(g);
+      animRefs.relicRings = [];
+      animRefs.popCrystals = [];
+
+      const depth = 5.4;
+      const tileTex = stoneTileTex.clone();
+      tileTex.needsUpdate = true;
+      tileTex.repeat.set(2, 3);
+
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: tileTex,
+        roughness: 0.72,
+        metalness: 0.25
+      });
+      g.add(createChamberBox(screenWidth, screenHeight, depth, wallMat, wallMat, 0xd4af37));
+
+      // 4隅の石柱（リアルな遮蔽・立体感を演出）
+      const pillarGeo = new THREE.BoxGeometry(0.11, 0.11, depth);
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x242936, roughness: 0.5, metalness: 0.5 });
+      const hw = screenWidth / 2 - 0.055;
+      const hh = screenHeight / 2 - 0.055;
+      [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]].forEach(([x, y]) => {
+        const p = new THREE.Mesh(pillarGeo, pillarMat);
+        p.position.set(x, y, -depth / 2);
+        p.receiveShadow = true;
+        g.add(p);
+      });
+
+      // 影を落とすドラマチック照明
+      g.add(new THREE.AmbientLight(0x3a4664, 0.65));
+      const keyLight = new THREE.DirectionalLight(0xffe0a3, 2.2);
+      keyLight.position.set(1.2, 2.0, 2.6);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 12;
+      keyLight.shadow.camera.left = -2.5;
+      keyLight.shadow.camera.right = 2.5;
+      keyLight.shadow.camera.top = 2.5;
+      keyLight.shadow.camera.bottom = -2.5;
+      keyLight.shadow.bias = -0.001;
+      g.add(keyLight);
+
+      const coreLight = new THREE.PointLight(0xffb84d, 4.5, 8);
+      coreLight.position.set(0, 0, -1.3);
+      coreLight.castShadow = false;
+      g.add(coreLight);
+      animRefs.relicLight = coreLight;
+
+      // 中央の天球儀アストロラーベ（影を壁に投影する！）
+      const s = minDim * 0.34;
+      const coreGroup = new THREE.Group();
+      coreGroup.position.set(0, 0, -1.35);
+
+      const innerCrystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(s * 0.48, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xffd27d,
+          emissive: 0xff8800,
+          emissiveIntensity: 0.9,
+          metalness: 0.4,
+          roughness: 0.1
+        })
+      );
+      innerCrystal.castShadow = true;
+      coreGroup.add(innerCrystal);
+
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xf0c75e,
+        metalness: 0.92,
+        roughness: 0.18
+      });
+
+      const ringRadii = [s * 0.78, s * 1.02, s * 1.25];
+      ringRadii.forEach((r, idx) => {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, s * 0.045, 16, 64), goldMat);
+        ring.castShadow = true;
+        ring.receiveShadow = true;
+        ring.userData = { sx: 0.008 * (idx + 1), sy: 0.011 * (3 - idx) };
+        coreGroup.add(ring);
+        animRefs.relicRings.push(ring);
+      });
+
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: goldGlowTex,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        opacity: 0.85
+      }));
+      glow.scale.set(s * 2.2, s * 2.2, 1);
+      coreGroup.add(glow);
+
+      g.add(coreGroup);
+      animRefs.relicCore = coreGroup;
+
+      // ★目玉：画面の外側（z = +0.25〜+0.68）へ飛び出して旋回する浮遊クリスタル群
+      const crystalMat = new THREE.MeshStandardMaterial({
+        color: 0x88f0ff,
+        emissive: 0x186688,
+        emissiveIntensity: 0.8,
+        metalness: 0.7,
+        roughness: 0.1
+      });
+      for (let i = 0; i < 6; i++) {
+        const shard = new THREE.Mesh(
+          new THREE.OctahedronGeometry(minDim * (0.045 + (i % 3) * 0.015), 0),
+          i % 2 === 0 ? crystalMat : goldMat
+        );
+        shard.scale.set(0.7, 1.7, 0.7);
+        shard.castShadow = true;
+        const angle = (Math.PI * 2 * i) / 6;
+        const radius = minDim * (0.24 + (i % 2) * 0.08);
+        const zPop = 0.25 + (i % 3) * 0.18; // 完全に画面より手前！
+        shard.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, zPop);
+        shard.userData = { angle, radius, zPop, speed: 0.006 + (i % 3) * 0.003 };
+        g.add(shard);
+        animRefs.popCrystals.push(shard);
+      }
+
+      // 黄金の光の粒子
+      const count = 120;
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        pos[i * 3]     = (Math.random() - 0.5) * screenWidth * 0.95;
+        pos[i * 3 + 1] = (Math.random() - 0.5) * screenHeight * 0.95;
+        pos[i * 3 + 2] = -depth + Math.random() * (depth + 0.75);
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      const dust = new THREE.Points(pGeo, new THREE.PointsMaterial({
+        map: goldGlowTex,
+        size: 0.055,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      }));
+      g.add(dust);
+      animRefs.relicDust = dust;
+    }
+
+    // ---------- SCENE 2: 幻想水槽 (Abyss Aquarium + ゆらぐ光＆飛び出す発光クラゲ) ----------
+    function buildAquariumScene() {
+      const g = sceneGroups[2];
+      clearGroup(g);
+      animRefs.jellies = [];
+      animRefs.godRays = [];
+
+      const depth = 6.2;
+      const cTex = causticsTex.clone();
+      cTex.needsUpdate = true;
+      cTex.repeat.set(2, 3);
+
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: cTex,
+        emissiveMap: cTex,
+        emissive: new THREE.Color(0x00aaff),
+        emissiveIntensity: 0.45,
+        roughness: 0.4,
+        metalness: 0.1
+      });
+      animRefs.aquaWallMat = wallMat;
+      g.add(createChamberBox(screenWidth, screenHeight, depth, wallMat, wallMat, 0x38bdf8));
+
+      g.add(new THREE.AmbientLight(0x185c78, 1.1));
+      const topLight = new THREE.PointLight(0x60efff, 5.0, 10);
+      topLight.position.set(0, screenHeight * 0.48, -1.2);
+      g.add(topLight);
+      const pinkLight = new THREE.PointLight(0xff66cc, 3.5, 9);
+      pinkLight.position.set(0, -0.3, -2.5);
+      g.add(pinkLight);
+
+      // 水面から差し込む光の帯（ゴッドレイ）
+      for (let i = 0; i < 4; i++) {
+        const ray = new THREE.Mesh(
+          new THREE.ConeGeometry(minDim * (0.22 + i * 0.06), screenHeight * 1.35, 16, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: 0x55e6ff,
+            transparent: true,
+            opacity: 0.075,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        ray.position.set((i - 1.5) * screenWidth * 0.22, screenHeight * 0.15, -1.2 - i * 0.9);
+        ray.rotation.z = -0.18;
+        ray.userData = { phase: i * 1.4 };
+        g.add(ray);
+        animRefs.godRays.push(ray);
+      }
+
+      // 発光クラゲを生成する関数
+      function createJellyfish(scale, colorHex, glowTex, pos, isHero) {
+        const jf = new THREE.Group();
+
+        // 半透明の傘
+        const domeGeo = new THREE.SphereGeometry(scale, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.62);
+        const domeMat = new THREE.MeshPhysicalMaterial({
+          color: colorHex,
+          emissive: colorHex,
+          emissiveIntensity: 0.55,
+          roughness: 0.15,
+          metalness: 0.05,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide
+        });
+        const dome = new THREE.Mesh(domeGeo, domeMat);
+        jf.add(dome);
+
+        // 発光する中心核
+        const core = new THREE.Mesh(
+          new THREE.SphereGeometry(scale * 0.36, 16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })
+        );
+        core.position.y = scale * 0.15;
+        jf.add(core);
+
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowTex,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          opacity: isHero ? 0.85 : 0.55
+        }));
+        halo.scale.set(scale * 3.2, scale * 3.2, 1);
+        halo.position.y = scale * 0.1;
+        jf.add(halo);
+
+        // ゆらめく触手（複数本）
+        const tentacles = [];
+        const tCount = isHero ? 10 : 7;
+        for (let t = 0; t < tCount; t++) {
+          const ang = (Math.PI * 2 * t) / tCount;
+          const r = scale * (0.25 + (t % 2) * 0.45);
+          const pts = [];
+          const segs = 14;
+          for (let k = 0; k < segs; k++) {
+            pts.push(new THREE.Vector3(Math.cos(ang) * r, -k * (scale * 0.24), Math.sin(ang) * r));
+          }
+          const geo = new THREE.BufferGeometry().setFromPoints(pts);
+          const line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+            color: colorHex,
+            transparent: true,
+            opacity: 0.75
+          }));
+          line.userData = { ang, r, segs, scale, phase: t * 0.9 };
+          jf.add(line);
+          tentacles.push(line);
+        }
+
+        jf.position.set(...pos);
+        jf.userData = {
+          basePos: new THREE.Vector3(...pos),
+          dome,
+          tentacles,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.75 + Math.random() * 0.45
+        };
+        return jf;
+      }
+
+      // ★目玉：1匹の主役クラゲがガラス面をすり抜けて手前（z = +0.42）に漂う！
+      const specs = [
+        { s: minDim * 0.16, col: 0x38f9ff, tex: cyanGlowTex, pos: [0, 0.05, 0.42], hero: true },
+        { s: minDim * 0.20, col: 0xff5ec4, tex: pinkGlowTex, pos: [-screenWidth * 0.24,  screenHeight * 0.22, -1.5], hero: false },
+        { s: minDim * 0.17, col: 0x70ffd9, tex: cyanGlowTex, pos: [ screenWidth * 0.24, -screenHeight * 0.16, -2.6], hero: false },
+        { s: minDim * 0.22, col: 0xb17cff, tex: pinkGlowTex, pos: [-screenWidth * 0.10, -screenHeight * 0.25, -4.1], hero: false },
+      ];
+      specs.forEach(sp => {
+        const jf = createJellyfish(sp.s, sp.col, sp.tex, sp.pos, sp.hero);
+        g.add(jf);
+        animRefs.jellies.push(jf);
+      });
+
+      // 上昇する気泡（画面より手前にも浮かぶ）
+      const bCount = 140;
+      const bPos = new Float32Array(bCount * 3);
+      for (let i = 0; i < bCount; i++) {
+        bPos[i * 3]     = (Math.random() - 0.5) * screenWidth * 0.92;
+        bPos[i * 3 + 1] = (Math.random() - 0.5) * screenHeight;
+        bPos[i * 3 + 2] = -depth + Math.random() * (depth + 0.75);
+      }
+      const bGeo = new THREE.BufferGeometry();
+      bGeo.setAttribute("position", new THREE.BufferAttribute(bPos, 3));
+      const bubbles = new THREE.Points(bGeo, new THREE.PointsMaterial({
+        map: cyanGlowTex,
+        size: 0.055,
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      }));
+      g.add(bubbles);
+      animRefs.bubbles = bubbles;
+    }
+
+    const sceneConfigs = [
+      { bg: 0x05070e, fogColor: 0x05070e, fogNear: 2.5, fogFar: 10.5 }, // 0: Cyber
+      { bg: 0x0c0e14, fogColor: 0x0c0e14, fogNear: 2.2, fogFar: 8.0  }, // 1: Relic
+      { bg: 0x031422, fogColor: 0x031422, fogNear: 2.0, fogFar: 8.8  }, // 2: Aquarium
+    ];
+    let activeSceneIdx = 0;
+
+    function applyActiveScene(idx) {
+      activeSceneIdx = idx;
+      const cfg = sceneConfigs[idx];
+      scene.background = new THREE.Color(cfg.bg);
+      scene.fog = new THREE.Fog(cfg.fogColor, cfg.fogNear, cfg.fogFar);
+      sceneGroups.forEach((g, i) => { g.visible = (i === idx); });
+      document.querySelectorAll(".tab-btn").forEach((b, i) => {
+        b.classList.toggle("active", i === idx);
+      });
+    }
+
+    function buildAllScenes() {
+      buildCyberScene();
+      buildRelicScene();
+      buildAquariumScene();
+      applyActiveScene(activeSceneIdx);
+    }
+    buildAllScenes();
+
+    // =========================================================
+    // 4. 視点制御・キャリブレーション・UIイベント
+    // =========================================================
+    const head = { x: 0, y: 0, z: 2.3 };
+    const targetHead = { x: 0, y: 0, z: 2.3 };
+    const rawFace = { x: 0.5, y: 0.5, eyeDist: 0.16, detected: false };
+    const zeroOffset = { x: 0.5, y: 0.5, eyeDist: 0.16 };
+
+    const boostLevels = [
+      { label: "立体感: 標準", mult: 1.0 },
+      { label: "立体感: 強",   mult: 1.55 },
+      { label: "立体感: 極",   mult: 2.2 }
+    ];
+    let boostIdx = 1;
+
+    const headPosEl = document.getElementById("headPos");
+    const camBtn = document.getElementById("camBtn");
+    const zeroBtn = document.getElementById("zeroBtn");
+    const boostBtn = document.getElementById("boostBtn");
+    const previewBtn = document.getElementById("previewBtn");
+    const hideUiBtn = document.getElementById("hideUiBtn");
+    const showUiBtn = document.getElementById("showUiBtn");
+    const uiLayer = document.getElementById("uiLayer");
+    const statusEl = document.getElementById("status");
+    const videoEl = document.getElementById("camVideo");
 
     let isTracking = false;
-    let relativeMode = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    let showPreview = false;
     let isDragging = false;
     let lastPointer = { x: 0, y: 0 };
+    const isTouchDevice = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
 
     function clampHead() {
-      const maxX = screenWidth * 0.85;
-      const maxY = screenHeight * 0.85;
+      const maxX = screenWidth * 1.1;
+      const maxY = screenHeight * 1.1;
       targetHead.x = Math.max(-maxX, Math.min(maxX, targetHead.x));
       targetHead.y = Math.max(-maxY, Math.min(maxY, targetHead.y));
-      targetHead.z = Math.max(1.2, Math.min(4.5, targetHead.z));
+      targetHead.z = Math.max(1.15, Math.min(4.2, targetHead.z));
     }
 
-    function updateModeLabel() {
-      modeBtn.textContent = relativeMode ? '手動: 相対スライド' : '手動: 絶対位置';
-      modeBtn.classList.toggle('active', relativeMode);
-    }
-    updateModeLabel();
-
-    modeBtn.addEventListener('click', () => {
-      relativeMode = !relativeMode;
-      updateModeLabel();
+    // シーン切替タブ
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        applyActiveScene(Number(btn.dataset.scene));
+      });
     });
 
-    resetBtn.addEventListener('click', () => {
-      targetHead.x = 0;
-      targetHead.y = 0;
-      targetHead.z = 2.5;
+    // 立体感ブースト切替
+    boostBtn.addEventListener("click", () => {
+      boostIdx = (boostIdx + 1) % boostLevels.length;
+      boostBtn.textContent = boostLevels[boostIdx].label;
+      boostBtn.classList.toggle("active", boostIdx > 0);
+    });
+    boostBtn.classList.add("active");
+
+    // 正面セット（今の顔位置をゼロ点にする）
+    zeroBtn.addEventListener("click", () => {
+      if (isTracking && rawFace.detected) {
+        zeroOffset.x = rawFace.x;
+        zeroOffset.y = rawFace.y;
+        zeroOffset.eyeDist = rawFace.eyeDist;
+        statusEl.textContent = "現在の顔位置を正面(0,0)に補正しました";
+      } else {
+        targetHead.x = 0;
+        targetHead.y = 0;
+        targetHead.z = 2.3;
+      }
     });
 
-    // 手動操作（カメラオフ時のみ反映）
-    window.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button') || isTracking) return;
+    // プレビュー小窓トグル（デフォルト非表示）
+    previewBtn.addEventListener("click", () => {
+      showPreview = !showPreview;
+      videoEl.classList.toggle("visible", showPreview);
+      previewBtn.textContent = showPreview ? "小窓ON" : "小窓OFF";
+      previewBtn.classList.toggle("active", showPreview);
+    });
+
+    // UI完全非表示（純粋な3D窓として楽しむモード）
+    hideUiBtn.addEventListener("click", () => {
+      uiLayer.classList.add("hidden");
+      showUiBtn.style.display = "flex";
+    });
+    showUiBtn.addEventListener("click", () => {
+      uiLayer.classList.remove("hidden");
+      showUiBtn.style.display = "none";
+    });
+
+    // 手動フォールバック（カメラOFF時）
+    window.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button") || isTracking) return;
       isDragging = true;
       lastPointer.x = e.clientX;
       lastPointer.y = e.clientY;
-      if (!relativeMode) {
-        const nx = (e.clientX / window.innerWidth) * 2 - 1;
-        const ny = -(e.clientY / window.innerHeight) * 2 + 1;
-        targetHead.x = nx * (screenWidth * 0.65);
-        targetHead.y = ny * (screenHeight * 0.65);
-        clampHead();
-      }
     });
-    window.addEventListener('pointermove', (e) => {
+    window.addEventListener("pointermove", (e) => {
       if (isTracking) return;
-      if (relativeMode) {
+      if (isTouchDevice) {
         if (!isDragging) return;
         const dx = (e.clientX - lastPointer.x) / window.innerWidth;
         const dy = (e.clientY - lastPointer.y) / window.innerHeight;
-        targetHead.x += dx * screenWidth * 1.6;
-        targetHead.y -= dy * screenHeight * 1.6;
+        targetHead.x += dx * screenWidth * 1.8;
+        targetHead.y -= dy * screenHeight * 1.8;
         lastPointer.x = e.clientX;
         lastPointer.y = e.clientY;
         clampHead();
       } else {
         const nx = (e.clientX / window.innerWidth) * 2 - 1;
         const ny = -(e.clientY / window.innerHeight) * 2 + 1;
-        targetHead.x = nx * (screenWidth * 0.65);
-        targetHead.y = ny * (screenHeight * 0.65);
+        targetHead.x = nx * screenWidth * 0.85;
+        targetHead.y = ny * screenHeight * 0.85;
         clampHead();
       }
     });
-    window.addEventListener('pointerup', () => { isDragging = false; });
-    window.addEventListener('pointercancel', () => { isDragging = false; });
+    window.addEventListener("pointerup", () => { isDragging = false; });
+    window.addEventListener("pointercancel", () => { isDragging = false; });
 
-    // --- 3. MediaPipe 顔トラッキング ---
+    // =========================================================
+    // 5. MediaPipe 顔位置検出（自動キャリブレーション付き）
+    // =========================================================
     let faceLandmarker = null;
     let lastVideoTime = -1;
     let stream = null;
+    let needAutoZero = false;
 
     async function initFaceLandmarker() {
-      statusEl.textContent = "顔検出モデルを読み込み中...";
+      statusEl.textContent = "顔検出AIモデルを読み込み中...";
       const vision = await FilesetResolver.forVisionTasks(
         "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
       );
@@ -336,21 +1132,22 @@
     async function startCamera() {
       try {
         if (!faceLandmarker) await initFaceLandmarker();
-        statusEl.textContent = "カメラを起動中...";
+        statusEl.textContent = "インカメラを起動中...";
         stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false
         });
         videoEl.srcObject = stream;
         await videoEl.play();
-        // videoEl.style.display = "block";
         isTracking = true;
+        needAutoZero = true;
         camBtn.textContent = "カメラ停止";
         camBtn.classList.add("active");
-        statusEl.textContent = "顔トラッキング中（顔を動かして覗き込んでください）";
+        previewBtn.style.display = "inline-block";
+        statusEl.textContent = "追跡中！顔を左右・上下・前後に動かしてみてください";
       } catch (err) {
         console.error(err);
-        statusEl.textContent = "カメラ起動失敗（HTTPS環境か確認してください）";
+        statusEl.textContent = "カメラを起動できませんでした（HTTPS環境を確認）";
         stopCamera();
       }
     }
@@ -362,15 +1159,17 @@
         stream = null;
       }
       videoEl.srcObject = null;
-      videoEl.style.display = "none";
+      videoEl.classList.remove("visible");
+      showPreview = false;
+      previewBtn.style.display = "none";
+      previewBtn.textContent = "小窓OFF";
+      previewBtn.classList.remove("active");
       camBtn.textContent = "カメラ開始";
       camBtn.classList.remove("active");
-      if (statusEl.textContent.includes("トラッキング")) {
-        statusEl.textContent = "手動モード";
-      }
+      statusEl.textContent = "手動モード（指スライド／マウスで動かせます）";
     }
 
-    camBtn.addEventListener('click', () => {
+    camBtn.addEventListener("click", () => {
       if (isTracking) stopCamera();
       else startCamera();
     });
@@ -383,31 +1182,46 @@
       const results = faceLandmarker.detectForVideo(videoEl, performance.now());
       if (results.faceLandmarks && results.faceLandmarks.length > 0) {
         const lm = results.faceLandmarks[0];
-        // 左右の目頭(33, 263)と鼻先(1)の中間から顔の位置を推定
         const leftEye = lm[33];
         const rightEye = lm[263];
-        const centerX = (leftEye.x + rightEye.x) / 2;
-        const centerY = (leftEye.y + rightEye.y) / 2;
-
-        // 鏡像反転に合わせて X を反転（画面の左に顔を動かすと -X）
-        const nx = (0.5 - centerX) * 2.0;
-        const ny = (0.5 - centerY) * 2.0;
-
-        // 両目の距離から画面と顔の距離（Z）を簡易推定
+        const cx = (leftEye.x + rightEye.x) / 2;
+        const cy = (leftEye.y + rightEye.y) / 2;
         const eyeDist = Math.hypot(rightEye.x - leftEye.x, rightEye.y - leftEye.y);
-        const estimatedZ = 0.36 / Math.max(0.05, eyeDist);
 
-        // 感度調整（スマホの画面サイズだと動きを少し大きめにすると立体感が出やすい）
-        targetHead.x = nx * (screenWidth * 1.15);
-        targetHead.y = ny * (screenHeight * 1.0);
+        rawFace.x = cx;
+        rawFace.y = cy;
+        rawFace.eyeDist = Math.max(0.05, eyeDist);
+        rawFace.detected = true;
+
+        // 最初の検出時に持ち方（顔の自然な位置）を自動でゼロ点補正
+        if (needAutoZero) {
+          zeroOffset.x = cx;
+          zeroOffset.y = cy;
+          zeroOffset.eyeDist = rawFace.eyeDist;
+          needAutoZero = false;
+        }
+
+        const boost = boostLevels[boostIdx].mult;
+        const nx = (zeroOffset.x - cx) * 2.2;
+        const ny = (zeroOffset.y - cy) * 2.2;
+
+        // 顔の近づき・遠ざかりを Z に反映
+        const zRatio = zeroOffset.eyeDist / rawFace.eyeDist;
+        const estimatedZ = 2.3 * Math.pow(zRatio, 0.9);
+
+        targetHead.x = nx * (screenWidth * 0.95 * boost);
+        targetHead.y = ny * (screenHeight * 0.85 * boost);
         targetHead.z = estimatedZ;
         clampHead();
       }
     }
 
-    // --- 4. オフアクシス・プロジェクション ---
+    // =========================================================
+    // 6. オフアクシス・プロジェクション（非対称投影）
+    // =========================================================
     function updateOffAxisCamera(cam, headPos, w, h) {
-      const near = 0.1, far = 100.0;
+      const near = 0.05;
+      const far = 100.0;
       cam.position.set(headPos.x, headPos.y, headPos.z);
       cam.rotation.set(0, 0, 0);
 
@@ -421,33 +1235,122 @@
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     }
 
-    window.addEventListener('resize', () => {
+    window.addEventListener("resize", () => {
       screenWidth = screenHeight * (window.innerWidth / window.innerHeight);
+      minDim = Math.min(screenWidth, screenHeight);
       renderer.setSize(window.innerWidth, window.innerHeight);
-      scene.remove(roomGroup);
-      roomGroup = createRoomGrids(screenWidth, screenHeight, roomDepth);
-      scene.add(roomGroup);
-      backSphere.position.x = -Math.min(0.8, screenWidth * 0.28);
-      frontTorus.position.x = Math.min(0.55, screenWidth * 0.22);
+      buildAllScenes();
       clampHead();
     });
 
+    // =========================================================
+    // 7. メインアニメーションループ
+    // =========================================================
+    const clock = new THREE.Clock();
+    const lookTarget = new THREE.Vector3();
+
     function animate() {
       requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
       detectFace();
 
-      // スムージング（カメラの細かなブレを抑えつつ追従）
-      const smooth = isTracking ? 0.22 : 0.14;
-      head.x += (targetHead.x - head.x) * smooth;
-      head.y += (targetHead.y - head.y) * smooth;
-      head.z += (targetHead.z - head.z) * smooth;
-      headPosText.textContent = `X:${head.x.toFixed(2)} Y:${head.y.toFixed(2)} Z:${head.z.toFixed(2)}`;
+      // 適応スムージング：静止時はブレを抑え、速く動かした時は遅延なく追従
+      const dist = Math.hypot(targetHead.x - head.x, targetHead.y - head.y);
+      const alpha = isTracking ? Math.min(0.45, 0.14 + dist * 0.55) : 0.16;
+      head.x += (targetHead.x - head.x) * alpha;
+      head.y += (targetHead.y - head.y) * alpha;
+      head.z += (targetHead.z - head.z) * (alpha * 0.7);
+      headPosEl.textContent = `X:${head.x.toFixed(2)} Y:${head.y.toFixed(2)} Z:${head.z.toFixed(2)}`;
 
-      centerCube.rotation.x += 0.008;
-      centerCube.rotation.y += 0.012;
-      frontTorus.rotation.x += 0.015;
-      frontTorus.rotation.y += 0.01;
-      particles.rotation.z += 0.0005;
+      // --- Scene 0: 電脳の深淵 ---
+      if (activeSceneIdx === 0 && animRefs.drone) {
+        animRefs.drone.position.y = Math.sin(t * 1.9) * 0.06;
+        // ★ドローンの目が「あなたの頭の位置」をリアルに追い続ける！
+        lookTarget.set(head.x, head.y, head.z);
+        animRefs.drone.lookAt(lookTarget);
+        animRefs.droneRing1.rotation.x = t * 1.2;
+        animRefs.droneRing1.rotation.y = t * 0.8;
+        animRefs.droneRing2.rotation.x = -t * 0.9;
+        animRefs.droneRing2.rotation.z = t * 1.4;
+
+        animRefs.cyberSigns.forEach(s => {
+          s.position.y = s.userData.baseY + Math.sin(t * 1.6 + s.userData.phase) * 0.035;
+        });
+        animRefs.traffic.forEach(car => {
+          car.position.x += car.userData.speed;
+          if (car.position.x > car.userData.limit) car.position.x = -car.userData.limit;
+          if (car.position.x < -car.userData.limit) car.position.x = car.userData.limit;
+        });
+        const sp = animRefs.cyberSparks.geometry.attributes.position;
+        for (let i = 0; i < sp.count; i++) {
+          let z = sp.getZ(i) + 0.025;
+          if (z > 0.85) z = -8.5;
+          sp.setZ(i, z);
+        }
+        sp.needsUpdate = true;
+      }
+
+      // --- Scene 1: 遺跡コア ---
+      if (activeSceneIdx === 1 && animRefs.relicCore) {
+        animRefs.relicCore.children[0].rotation.y = t * 0.9;
+        animRefs.relicCore.children[0].rotation.x = t * 0.5;
+        animRefs.relicRings.forEach(r => {
+          r.rotation.x += r.userData.sx;
+          r.rotation.y += r.userData.sy;
+        });
+        animRefs.popCrystals.forEach(c => {
+          const a = c.userData.angle + t * c.userData.speed * 45;
+          c.position.x = Math.cos(a) * c.userData.radius;
+          c.position.y = Math.sin(a) * c.userData.radius;
+          c.position.z = c.userData.zPop + Math.sin(t * 2 + a) * 0.06;
+          c.rotation.y = t * 1.4;
+          c.rotation.z = t * 0.7;
+        });
+        if (animRefs.relicLight) {
+          animRefs.relicLight.intensity = 4.2 + Math.sin(t * 3.5) * 0.7;
+        }
+        animRefs.relicDust.rotation.z = t * 0.06;
+      }
+
+      // --- Scene 2: 幻想水槽 ---
+      if (activeSceneIdx === 2) {
+        if (animRefs.aquaWallMat && animRefs.aquaWallMat.map) {
+          animRefs.aquaWallMat.map.offset.x = Math.sin(t * 0.25) * 0.12;
+          animRefs.aquaWallMat.map.offset.y = t * 0.05;
+        }
+        animRefs.godRays.forEach(r => {
+          r.material.opacity = 0.055 + Math.sin(t * 1.1 + r.userData.phase) * 0.025;
+        });
+        animRefs.jellies.forEach(jf => {
+          const u = jf.userData;
+          const pulse = Math.sin(t * u.speed * 2.2 + u.phase);
+          jf.position.y = u.basePos.y + Math.sin(t * u.speed + u.phase) * 0.09;
+          jf.position.x = u.basePos.x + Math.cos(t * u.speed * 0.6 + u.phase) * 0.05;
+          // 傘の拍動
+          u.dome.scale.set(1 + pulse * 0.08, 1 - pulse * 0.11, 1 + pulse * 0.08);
+          // 触手のうねり
+          u.tentacles.forEach(line => {
+            const tu = line.userData;
+            const pos = line.geometry.attributes.position;
+            for (let k = 0; k < tu.segs; k++) {
+              const sway = Math.sin(t * 2.6 - k * 0.45 + tu.phase) * (k * 0.012);
+              pos.setX(k, Math.cos(tu.ang) * tu.r + sway);
+              pos.setZ(k, Math.sin(tu.ang) * tu.r + Math.cos(t * 2.1 - k * 0.4 + tu.phase) * (k * 0.01));
+            }
+            pos.needsUpdate = true;
+          });
+        });
+        if (animRefs.bubbles) {
+          const bp = animRefs.bubbles.geometry.attributes.position;
+          for (let i = 0; i < bp.count; i++) {
+            let y = bp.getY(i) + 0.008;
+            if (y > screenHeight / 2) y = -screenHeight / 2;
+            bp.setY(i, y);
+          }
+          bp.needsUpdate = true;
+        }
+      }
 
       updateOffAxisCamera(camera, head, screenWidth, screenHeight);
       renderer.render(scene, camera);
