@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>3D Portal Window — Framed Illusion</title>
+  <title>2.5D Depth Window</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body {
       margin: 0; width: 100%; height: 100%; overflow: hidden;
-      background: #040509; color: #e5e9f0; font-family: sans-serif; touch-action: none;
+      background: #07090f; color: #e5e9f0; font-family: sans-serif; touch-action: none;
     }
     #hud {
       position: fixed; top: 12px; left: 12px; right: 12px; z-index: 20;
@@ -39,7 +39,7 @@
 </head>
 <body>
   <div id="hud">
-    <div class="panel">🖼️ 額縁ウィンドウ</div>
+    <div class="panel">2.5D Window</div>
     <div class="panel" style="display:flex;gap:6px;">
       <button id="camBtn">カメラ開始</button>
       <button id="resetBtn">正面セット</button>
@@ -59,7 +59,7 @@
     import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x040509);
+    scene.background = new THREE.Color(0x07090f);
     const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 100);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -67,12 +67,12 @@
     document.body.appendChild(renderer.domElement);
 
     const loader = new THREE.TextureLoader();
-    const colorTex = loader.load("./color1.png"); // or color.jpg
+    const colorTex = loader.load("./color1.png");
     colorTex.colorSpace = THREE.SRGBColorSpace;
     const depthTex = loader.load("./depth1.png");
 
     const planeH = 2.05;
-    const planeW = planeH * (1080 / 1920); // 縦横比
+    const planeW = planeH * (1080 / 1920);
     const geo = new THREE.PlaneGeometry(planeW, planeH, 200, 320);
 
     const uniforms = {
@@ -102,74 +102,12 @@
         uniform vec2 uParallax;
         varying vec2 vUv;
         void main() {
-          // 額縁の奥を覗き込むUV視差補正
-          vec2 uv = clamp(vUv + uParallax * 0.016, 0.002, 0.998);
-          vec4 col = texture2D(uColorMap, uv);
-          gl_FragColor = vec4(col.rgb, 1.0);
+          vec2 uv = clamp(vUv + uParallax * 0.015, 0.002, 0.998);
+          gl_FragColor = texture2D(uColorMap, uv);
         }
       `
     });
     scene.add(new THREE.Mesh(geo, mat));
-
-    // ==========================================
-    // ★ 3D額縁（手前の基準枠）の生成
-    // ==========================================
-    const frameGroup = new THREE.Group();
-    const borderThickness = 0.14; // 額縁の太さ
-    const frameDepth = 0.12;       // 額縁の手前への厚み（Zオフセット）
-    const fW = planeW + borderThickness * 2;
-    const fH = planeH + borderThickness * 2;
-
-    // 額縁用マテリアル（重厚なダークウッド＆アンティークゴールド調）
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: 0x3d281a,
-      roughness: 0.45,
-      metalness: 0.2
-    });
-    const innerRimMat = new THREE.MeshStandardMaterial({
-      color: 0xb59245, // ゴールドの縁取り
-      roughness: 0.25,
-      metalness: 0.8
-    });
-
-    // 上下左右の額縁パーツを立体配置（Z = 0.08 〜 0.15）
-    const parts = [
-      { size: [fW, borderThickness, frameDepth], pos: [0, (planeH + borderThickness)/2, frameDepth/2] }, // 上
-      { size: [fW, borderThickness, frameDepth], pos: [0, -(planeH + borderThickness)/2, frameDepth/2] }, // 下
-      { size: [borderThickness, planeH, frameDepth], pos: [-(planeW + borderThickness)/2, 0, frameDepth/2] }, // 左
-      { size: [borderThickness, planeH, frameDepth], pos: [(planeW + borderThickness)/2, 0, frameDepth/2] }  // 右
-    ];
-
-    parts.forEach(p => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...p.size), frameMat);
-      mesh.position.set(...p.pos);
-      frameGroup.add(mesh);
-    });
-
-    // 内側のゴールドの細枠（シャドウボックスの段差感）
-    const rimT = 0.012;
-    const rimParts = [
-      { size: [planeW, rimT, 0.03], pos: [0, planeH/2 + rimT/2, frameDepth - 0.02] },
-      { size: [planeW, rimT, 0.03], pos: [0, -planeH/2 - rimT/2, frameDepth - 0.02] },
-      { size: [rimT, planeH, 0.03], pos: [-planeW/2 - rimT/2, 0, frameDepth - 0.02] },
-      { size: [rimT, planeH, 0.03], pos: [planeW/2 + rimT/2, 0, frameDepth - 0.02] }
-    ];
-    rimParts.forEach(rp => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...rp.size), innerRimMat);
-      mesh.position.set(...rp.pos);
-      frameGroup.add(mesh);
-    });
-
-    // ライティング（額縁に光を当てて立体感を出す）
-    const ambient = new THREE.AmbientLight(0xffffff, 0.65);
-    scene.add(ambient);
-    const light = new THREE.DirectionalLight(0xfff5e6, 1.5);
-    light.position.set(0.8, 1.2, 2.5);
-    scene.add(light);
-
-    scene.add(frameGroup);
-
-    // ==========================================
 
     const depthRange = document.getElementById("depthRange");
     const depthVal = document.getElementById("depthVal");
@@ -255,8 +193,6 @@
       head.x += (targetHead.x - head.x) * 0.2;
       head.y += (targetHead.y - head.y) * 0.2;
       head.z += (targetHead.z - head.z) * 0.15;
-
-      // パララックスのズレを計算
       uniforms.uParallax.value.set(head.x * 0.5, head.y * 0.5);
       updateOffAxis(camera, head, planeW * 0.96, planeH * 0.96);
       renderer.render(scene, camera);
