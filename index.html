@@ -67,9 +67,9 @@
     document.body.appendChild(renderer.domElement);
 
     const loader = new THREE.TextureLoader();
-    const colorTex = loader.load("./color1.png");
+    const colorTex = loader.load("./color2.png");
     colorTex.colorSpace = THREE.SRGBColorSpace;
-    const depthTex = loader.load("./depth1.png");
+    const depthTex = loader.load("./depth2.png");
 
     const planeH = 2.05;
     const planeW = planeH * (1080 / 1920);
