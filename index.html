@@ -49,7 +49,7 @@
     <div class="row">
       <span>奥行き量</span>
       <input id="depthRange" type="range" min="0" max="0.9" step="0.02" value="0.32">
-      <span id="depthVal">0.32</span>
+      <span id="depthVal">0.16</span>
     </div>
   </div>
   <video id="camVideo" autoplay playsinline muted></video>
@@ -67,9 +67,9 @@
     document.body.appendChild(renderer.domElement);
 
     const loader = new THREE.TextureLoader();
-    const colorTex = loader.load("./color3.jpeg");
+    const colorTex = loader.load("./color1.jpeg");
     colorTex.colorSpace = THREE.SRGBColorSpace;
-    const depthTex = loader.load("./depth3.png");
+    const depthTex = loader.load("./depth1.png");
 
     const planeH = 2.05;
     const planeW = planeH * (1080 / 1920);
@@ -78,7 +78,7 @@
     const uniforms = {
       uColorMap: { value: colorTex },
       uDepthMap: { value: depthTex },
-      uDepthScale: { value: 0.32 },
+      uDepthScale: { value: 0.16 },
       uParallax: { value: new THREE.Vector2(0, 0) }
     };
 
